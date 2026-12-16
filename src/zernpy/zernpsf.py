@@ -203,10 +203,20 @@ class ZernPSF:
             raise ValueError("Pixel physical size should be positive real number")
         # Sanity check of provided wavelength, pixel physical size (Nyquist criteria)
         px_size_nyq = 0.5*0.5*wavelength/NA  # based on half of the Abbe resolution limit, see references in the docstring
-        px_size_nyq_str = "{:.3e}".format(self.pixel_size_nyquist)  # formatting calculated pixel size in scientific notation
-        if pixel_physical_size > self.pixel_size_nyquist:
+        px_size_nyq_str = "{:.3e}".format(px_size_nyq)  # formatting calculated pixel size in scientific notation
+        if pixel_physical_size > px_size_nyq:
             raise ValueError(f"Pixel physical size {pixel_physical_size} shouldn't exceed the Nyquist pixel size "
                              + f"{px_size_nyq_str} = 0.25*{lambda_char}/NA, half of the Abbe resolution limit (0.5*{lambda_char}/NA)")
+        # Sanity checks for the input expansion coefficients
+        if isinstance(expansion_coeff, (Sequence, np.ndarray)):
+            coeffs_len = len(expansion_coeff)
+            if coeffs_len != len(self.polynomials) and not (coeffs_len == 1 and len(self.polynomials) == 0):
+                raise ValueError(f"Length of provided coefficients ({coeffs_len}) is not equal to stored number "
+                                 + f"of polynomials ({len(self.polynomials)})")
+        else:
+            if len(self.polynomials) > 1:  # only if 2 and more polynomials provided
+                raise ValueError(f"Class initialized with #{len(self.polynomials)} polynomials and expected "
+                                 + "to get their amplitudes in Sequence (as 'expansion_coeff' parameter)")
         # Set properties
         self.NA = NA; self.wavelength = wavelength; self.pixel_size_nyquist = px_size_nyq
         self.k = 2.0*pi/self.wavelength  # wave number in radians per unit length
@@ -223,9 +233,6 @@ class ZernPSF:
                     if len(self.__warn_message) > 0:
                         warnings.warn(self.__warn_message, stacklevel=2); self.__warn_message = ""
                     self.expansion_coeff = expansion_coeff; self.alpha = (2.0*pi*self.expansion_coeff) / self.wavelength
-                else:
-                    raise ValueError(f"Length of provided coefficients ({coeffs_len}) is not equal to stored number "
-                                     + f"of polynomials ({len(self.polynomials)})")
             else:
                 self.coefficients = np.asarray(expansion_coeff)  # conversion to efficient array format
                 # Sanity check for the maximum expansion coefficient of the polynomial
@@ -235,10 +242,6 @@ class ZernPSF:
                     warnings.warn(self.__warn_message, stacklevel=2); self.__warn_message = ""
                 self.amplitudes = (2.0*pi*self.coefficients) / self.wavelength
         else:
-            # Check consistency of provided type of polynomials and coefficients
-            if self.zernpol is None and len(self.polynomials) > 1:  # only if 2 and more polynomials provided
-                raise ValueError(f"Class initialized with #{len(self.polynomials)} polynomials and expected "
-                                 + "to get their amplitudes in Sequence (as 'expansion_coeff' parameter)")
             # explicitly conversion to float for raising implicit conversion errors if not valid type provided
             if not isinstance(expansion_coeff, float):
                 expansion_coeff = float(expansion_coeff)
@@ -319,7 +322,6 @@ class ZernPSF:
         else:
             self.__warn_message = "\nPlease set the physical properties first for estimation of kernel size and after call this method"
             warnings.warn(self.__warn_message, stacklevel=2); self.__warn_message = ""
-        self.kernel_size = kernel_size  # overwrite stored property, show before all warnings if kernel size is inconsistent
         # Sanity checks for n_integration_points_r and n_integration_points_phi
         if n_integration_points_r < 20:
             raise ValueError("# of integration points for radius should be not less than 20")
@@ -327,6 +329,8 @@ class ZernPSF:
             raise ValueError("# of integration points for angle phi should be not less than 36")
         if n_integration_points_phi % 2 == 1:
             n_integration_points_phi += 1  # Simpson's rule on the pupil angle requires an even number of subintervals
+        # Set the properties (after all checks that can throw errors)
+        self.kernel_size = kernel_size  # overwrite stored property, show before all warnings if kernel size is inconsistent
         self.n_int_r_points = n_integration_points_r; self.n_int_phi_points = n_integration_points_phi
         # Associated with slow calculations warnings
         if n_integration_points_r > 500 and n_integration_points_phi > 400:
