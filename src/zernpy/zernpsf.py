@@ -194,25 +194,24 @@ class ZernPSF:
         None.
 
         """
-        # Sanity check for NA
+        # Sanity checks for input parameters
         if NA <= 0.0 or NA > 1.7:
             raise ValueError("NA should lay in the range of (0.0, 1.7] at most - for common microscopic objectives")
-        # Sanity check for wavelength
         if wavelength <= 0.0:
             raise ValueError("Wavelength should be positive real number")
-        self.NA = NA; self.wavelength = wavelength  # save as the class properties
-        self.k = 2.0*pi/self.wavelength  # wave number in radians per unit length
-        self.amplitudes: np.ndarray  # set explicitly expected data type
-        # Sanity check of provided wavelength, pixel physical size (Nyquist criteria)
-        self.pixel_size_nyquist = 0.5*0.5*wavelength/NA  # based on half of the Abbe resolution limit, see references in the docstring
-        self.pixel_size_nyquist_eStr = "{:.3e}".format(self.pixel_size_nyquist)  # formatting calculated pixel size in scientific notation
         if pixel_physical_size <= 0.0:
             raise ValueError("Pixel physical size should be positive real number")
+        # Sanity check of provided wavelength, pixel physical size (Nyquist criteria)
+        px_size_nyq = 0.5*0.5*wavelength/NA  # based on half of the Abbe resolution limit, see references in the docstring
+        px_size_nyq_str = "{:.3e}".format(self.pixel_size_nyquist)  # formatting calculated pixel size in scientific notation
         if pixel_physical_size > self.pixel_size_nyquist:
             raise ValueError(f"Pixel physical size {pixel_physical_size} shouldn't exceed the Nyquist pixel size "
-                             + f"{self.pixel_size_nyquist_eStr} = 0.25*{lambda_char}/NA, "
-                             + f"half of the Abbe resolution limit (0.5*{lambda_char}/NA)")
-        self.pixel_size = pixel_physical_size
+                             + f"{px_size_nyq_str} = 0.25*{lambda_char}/NA, half of the Abbe resolution limit (0.5*{lambda_char}/NA)")
+        # Set properties
+        self.NA = NA; self.wavelength = wavelength; self.pixel_size_nyquist = px_size_nyq
+        self.k = 2.0*pi/self.wavelength  # wave number in radians per unit length
+        self.amplitudes: np.ndarray  # set explicitly expected data type
+        self.pixel_size_nyquist_eStr = px_size_nyq_str; self.pixel_size = pixel_physical_size
         # Check which type is provided as the expansion_coeff parameter
         if isinstance(expansion_coeff, (Sequence, np.ndarray)):  # effectively, it should be some sequence / numpy array with numbers
             coeffs_len = len(expansion_coeff)  # for checking how many amplitudes provided
@@ -401,6 +400,8 @@ class ZernPSF:
         if len(self.__warn_message) > 0 and not suppress_warnings:
             warnings.warn(self.__warn_message, stacklevel=2)
         if not self.__physical_props_set:
+            if len(self.polynomials) > 1:
+                raise ValueError("Set physical properties before calculating a PSF for multiple polynomials")
             if self.kernel_size < 3:
                 self.kernel_size = 19  # default size, unless it was set explicitly by set_calculation_props()
             if not suppress_warnings:
